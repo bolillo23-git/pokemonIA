@@ -1,0 +1,163 @@
+[
+    {
+        "id": 1,
+        "archetype": "Predicción y Cambio Defensivo",
+        "phase": "medio_juego",
+        "key_pokemon": [
+            "Garchomp",
+            "Landorus-Therian",
+            "Zapdos",
+            "Corviknight"
+        ],
+        "trigger_situation": "Tengo un Pokémon tipo Eléctrico, Fuego o Acero en campo y el rival saca a un atacante tipo Tierra rápido como Garchomp o Landorus.",
+        "recommended_play": "Cambiar inmediatamente a un Pokémon tipo Volador o con habilidad Levitación para absorber Terremoto gratis y ganar turno.",
+        "opponent_prediction": "El rival usará Terremoto buscando debilitar de un golpe o aprovechará el cambio previsto para colocar Trampa Rocas.",
+        "risk_level": "bajo",
+        "embedding_text": "Situación de desventaja frente a tipo Tierra como Garchomp o Landorus con mi Pokémon Eléctrico, Fuego o Acero activo. El rival amenaza con Terremoto o Trampa Rocas. La jugada óptima es cambiar a un Pokémon Volador o con Levitación como Corviknight o Zapdos para ganar inmunidad al suelo y recuperar el control del turno."
+    },
+    {
+        "id": 2,
+        "archetype": "Control de Hazards",
+        "phase": "apertura",
+        "key_pokemon": [
+            "Ferrothorn",
+            "Skarmory",
+            "Ting-Lu",
+            "Great Tusk"
+        ],
+        "trigger_situation": "Primeros turnos del combate frente a un muro defensivo como Ferrothorn, Skarmory o Ting-Lu con mi equipo sin desgaste previo.",
+        "recommended_play": "Usar Mofa (Taunt) si mi Pokémon es más rápido, o atacar con cobertura súper eficaz de Fuego/Lucha antes de que coloque Trampa Rocas y Púas.",
+        "opponent_prediction": "El rival intentará colocar Trampa Rocas en el turno 1 para castigar mis cambios durante toda la partida.",
+        "risk_level": "bajo",
+        "embedding_text": "Fase de apertura frente a muros defensivos colocadores de hazards como Ferrothorn, Skarmory o Ting-Lu. El rival busca poner Trampa Rocas o Púas. Se recomienda usar Mofa para bloquear movimientos de estado o presionar con ataques tipo Fuego o Lucha para evitar que controle el campo."
+    },
+    {
+        "id": 3,
+        "archetype": "Freno a Setup Sweeper",
+        "phase": "medio_juego",
+        "key_pokemon": [
+            "Dragapult",
+            "Gyarados",
+            "Dragonite",
+            "Dondozo",
+            "Skeledirge"
+        ],
+        "trigger_situation": "El rival acaba de usar Danza Dragón o Danza Espada y superará en velocidad y ataque a todo mi equipo en el siguiente turno.",
+        "recommended_play": "Sacar a un tanque con habilidad Ignorante (Unaware) como Skeledirge o Dondozo, o usar un movimiento con prioridad como Canto Helado o Golpe Bajo.",
+        "opponent_prediction": "El rival atacará directamente con su movimiento STAB más potente intentando barrer mi equipo.",
+        "risk_level": "alto",
+        "embedding_text": "Emergencia contra un sweeper boosteado con Danza Dragón o Danza Espada como Dragapult, Dragonite o Gyarados. Si no se detiene puede barrer el equipo. La respuesta correcta es entrar con un muro con Ignorante como Skeledirge o Dondozo para ignorar sus subidas de estadísticas, o rematarlo con prioridad."
+    },
+    {
+        "id": 4,
+        "archetype": "Climático / Lluvia (Rain)",
+        "phase": "apertura",
+        "key_pokemon": [
+            "Pelipper",
+            "Barraskewda",
+            "Archaludon",
+            "Ferrothorn"
+        ],
+        "trigger_situation": "El rival abre con Pelipper activando Llovizna y tiene atacantes con Nado Rápido como Barraskewda en la banca.",
+        "recommended_play": "Cambiar el clima si tengo a Tyranitar o Ninetales-Alola, o entrar con un muro tipo Agua/Planta como Ferrothorn o Toxapex para frenar los ataques potenciados por lluvia.",
+        "opponent_prediction": "El rival usará Ida y Vuelta (U-turn) lento con Pelipper para meter gratis a su atacante de lluvia.",
+        "risk_level": "medio",
+        "embedding_text": "Enfrentamiento contra equipo de lluvia con Pelipper y Nado Rápido como Barraskewda o Archaludon. El rival buscará pivotar con Ida y Vuelta bajo lluvia. Conviene cambiar el clima o responder con resistencias de tipo Agua y Planta para absorber el daño."
+    },
+    {
+        "id": 5,
+        "archetype": "Pivote y Momentum (VoltTurn)",
+        "phase": "medio_juego",
+        "key_pokemon": [
+            "Rotom-Wash",
+            "Scizor",
+            "Landorus-Therian",
+            "Cinderace"
+        ],
+        "trigger_situation": "Tengo ventaja de tipo frente al Pokémon rival, pero sé que va a cambiar a su muro defensivo.",
+        "recommended_play": "Usar Voltiocambio (Volt Switch) o Ida y Vuelta (U-turn) para hacer daño residual, ver qué Pokémon saca el rival y meter mi counter exacto.",
+        "opponent_prediction": "El rival retirará a su Pokémon vulnerable para meter una resistencia defensiva.",
+        "risk_level": "bajo",
+        "embedding_text": "Control de ritmo y momentum mediante Voltiocambio o Ida y Vuelta con Rotom-Wash o Scizor. Cuando el rival se ve forzado a cambiar por desventaja de tipo, usar un movimiento de pivote permite mantener la iniciativa y responder al cambio del oponente."
+    },
+    {
+        "id": 6,
+        "archetype": "Neutralización Física por Quemadura",
+        "phase": "medio_juego",
+        "key_pokemon": [
+            "Kingambit",
+            "Baxcalibur",
+            "Rotom-Wash",
+            "Skeledirge"
+        ],
+        "trigger_situation": "El rival tiene un atacante físico muy peligroso como Kingambit o Baxcalibur sin estar quemado y mi Pokémon aguanta al menos un golpe.",
+        "recommended_play": "Usar Fuego Fatuo (Will-O-Wisp) para reducir su ataque físico a la mitad de forma permanente.",
+        "opponent_prediction": "El rival intentará golpear fuerte o usar Danza Espada confiando en su alto ataque físico.",
+        "risk_level": "medio",
+        "embedding_text": "Neutralización de atacantes físicos devastadores como Kingambit o Baxcalibur usando Fuego Fatuo. Quemar al objetivo reduce su ataque físico a la mitad e inutiliza su capacidad de sweep durante el resto del combate."
+    },
+    {
+        "id": 7,
+        "archetype": "Control de Espacio Raro (Trick Room)",
+        "phase": "apertura",
+        "key_pokemon": [
+            "Hatterene",
+            "Cresselia",
+            "Ursaluna",
+            "Torkoal"
+        ],
+        "trigger_situation": "El rival saca a Hatterene o Cresselia para activar Espacio Raro y dar ventaja a atacantes muy lentos como Ursaluna o Torkoal.",
+        "recommended_play": "Usar Mofa o Rugido/Remolino antes de que se active, o alternar Protección y cambios resistentes durante los 5 turnos que dura el efecto.",
+        "opponent_prediction": "El rival activará Espacio Raro en el primer turno y luego sacrificará a su soporte para meter a Ursaluna.",
+        "risk_level": "alto",
+        "embedding_text": "Defensa contra equipos de Espacio Raro liderados por Hatterene o Cresselia acompañados de Ursaluna o Torkoal. Se debe impedir la activación con Mofa o desgaste de turnos con Protección y cambios defensivos hasta que terminen los 5 turnos de velocidad invertida."
+    },
+    {
+        "id": 8,
+        "archetype": "Ruptura de Stall / Desgaste",
+        "phase": "medio_juego",
+        "key_pokemon": [
+            "Toxapex",
+            "Clodsire",
+            "Blissey",
+            "Gholdengo"
+        ],
+        "trigger_situation": "El rival juega defensivo con Toxapex, Clodsire o Blissey curándose constantemente con Recuperación y envenenando con Tóxico.",
+        "recommended_play": "Meter un Pokémon tipo Acero o Veneno inmune a Tóxico como Gholdengo, usar Mofa para impedir que se cure y golpear con ataques mixtos o Psicocarga.",
+        "opponent_prediction": "El rival usará Tóxico, Recuperación o cambiará a otro muro según el tipo de ataque.",
+        "risk_level": "bajo",
+        "embedding_text": "Estrategia para romper muros defensivos y stall con Toxapex, Clodsire o Blissey. Usar Pokémon inmunes a Tóxico como Gholdengo, bloquear Recuperación con Mofa o aprovechar ataques como Psicocarga para superar defensas especiales altas."
+    },
+    {
+        "id": 9,
+        "archetype": "Castigo a Objeto Elegido (Choice Lock)",
+        "phase": "cierre",
+        "key_pokemon": [
+            "Kartana",
+            "Urshifu",
+            "Tapu Lele",
+            "Gholdengo"
+        ],
+        "trigger_situation": "El rival debilitó a uno de mis Pokémon usando un atacante con Pañuelo Elegido o Cinta Elegida, quedando encerrado en un solo movimiento.",
+        "recommended_play": "Sacar a un Pokémon inmune o doblemente resistente al último movimiento usado por el rival para obligarlo a cambiar y ganar un turno gratis de boosteo.",
+        "opponent_prediction": "El rival se verá obligado a retirar a su Pokémon encerrado porque no puede hacer daño efectivo.",
+        "risk_level": "bajo",
+        "embedding_text": "Aprovechamiento de un rival encerrado por Pañuelo Elegido, Cinta Elegida o Gafas Elegidas tras debilitar un aliado. Entrar con inmunidad o resistencia al último ataque bloqueado fuerza el cambio del oponente y regala un turno libre para potenciar estadísticas."
+    },
+    {
+        "id": 10,
+        "archetype": "Cobertura Sorpresa y Cebo de Tipo",
+        "phase": "cierre",
+        "key_pokemon": [
+            "Iron Bundle",
+            "Kyurem",
+            "Weavile",
+            "Toxapex"
+        ],
+        "trigger_situation": "Tengo un atacante tipo Hielo en campo y el rival tiene un muro tipo Agua como Toxapex o Dondozo listo para entrar.",
+        "recommended_play": "Usar Liofilización (Freeze-Dry) en lugar de Rayo Hielo para golpear súper eficaz al tipo Agua en el cambio.",
+        "opponent_prediction": "El rival cambiará confiado a su tanque tipo Agua pensando que resistirá el ataque tipo Hielo.",
+        "risk_level": "medio",
+        "embedding_text": "Predicción de cambio defensivo contra muros tipo Agua usando un atacante de Hielo como Iron Bundle o Kyurem. En lugar de Rayo Hielo, usar Liofilización castiga con daño súper eficaz la entrada de Toxapex, Dondozo o Pelipper."
+    }
+]
