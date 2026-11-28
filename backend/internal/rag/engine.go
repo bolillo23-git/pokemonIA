@@ -71,11 +71,14 @@ func (e *Engine) IngestFromFile(filePath string) (int, error) {
 
 func (e *Engine) AnalyzeBattle(state models.BattleState) (*models.StrategyResponse, error) {
 	situation := fmt.Sprintf(
-		"Mi Pokémon activo: %s (%d%% HP). Pokémon rival activo: %s (%d%% HP). Clima: %s. Hazards en campo: %s. Últimos turnos: %s.",
+		"Mi Pokémon activo: %s (%d%% HP). Mis movimientos disponibles: %s. Mi banca disponible: %s. Pokémon rival activo: %s (%d%% HP). Estilo rival: %s. Clima: %s. Hazards: %s. Últimos turnos: %s.",
 		state.MyPokemon,
 		state.MyHP,
+		joinOrDefault(state.AvailableMoves, "Ninguno"),
+		joinOrDefault(state.MyBench, "Sin cambios disponibles"),
 		state.OpponentPokemon,
 		state.OpponentHP,
+		defaultIfEmpty(state.RivalArchetype, "Desconocido"),
 		defaultIfEmpty(state.Weather, "Ninguno"),
 		joinOrDefault(state.FieldHazards, "Ninguno"),
 		joinOrDefault(state.RecentTurns, "Inicio del combate"),
@@ -101,27 +104,33 @@ func (e *Engine) AnalyzeBattle(state models.BattleState) (*models.StrategyRespon
 
 		sources = append(sources, fmt.Sprintf("%s (similitud: %.2f)", arch, r.Score))
 		contextBuilder.WriteString(fmt.Sprintf(
-			"Patrón %d [%s]: Situación: %s | Jugada recomendada: %s | Predicción rival: %s\n",
+			"Referencia %d [%s]: Situación: %s | Concepto táctico: %s | Respuesta típica: %s\n",
 			i+1, arch, trig, play, pred,
 		))
 	}
 
 	prompt := fmt.Sprintf(`Eres un estratega experto de combates competitivos Pokémon.
-Analiza la situación actual del turno basándote prioritariamente en los patrones tácticos recuperados de la base de conocimiento.
+Analiza el ESTADO ACTUAL DEL COMBATE usando las referencias tácticas solo como guía conceptual.
 
-PATRONES TÁCTICOS RECUPERADOS:
+REFERENCIAS TÁCTICAS DE QDRANT (SOLO GUÍA CONCEPTUAL):
 %s
 
-ESTADO ACTUAL DEL COMBATE:
+ESTADO ACTUAL DEL COMBATE (HECHOS REALES DE ESTE TURNO):
 %s
 
-Responde ÚNICAMENTE con un objeto JSON válido que tenga exactamente estas claves en español:
+REGLAS ESTRICTAS:
+1. PROHIBIDO mencionar nombres de Pokémon que NO estén en "Mi Pokémon activo", "Mi banca disponible" o "Pokémon rival activo". Ignora los nombres propios de las referencias de Qdrant.
+2. Respeta la efectividad indicada en "Mis movimientos disponibles" (ej. si dice "Poco eficaz" o "Inútil", NO lo recomiendes como ataque principal).
+3. Si el rival ya dice "Quemado", NO recomiendes Fuego Fatuo.
+4. El campo "movimiento_o_cambio" debe contener ÚNICAMENTE el nombre exacto de uno de "Mis movimientos disponibles" o de "Mi banca disponible".
+
+Responde ÚNICAMENTE con un objeto JSON válido con estas claves exactas en español:
 {
   "jugada_recomendada": "Acción principal resumida en una oración",
-  "movimiento_o_cambio": "Nombre del movimiento a usar o tipo de Pokémon al que cambiar",
-  "patron_detectado": "Nombre del patrón táctico o arquetipo identificado",
-  "justificacion": "Explicación táctica breve basada en tipos, ritmo y los patrones recuperados",
-  "prediccion_rival": "Qué movimiento o cambio hará el oponente en este turno",
+  "movimiento_o_cambio": "Nombre exacto del movimiento a usar o del Pokémon de tu banca al que cambiar",
+  "patron_detectado": "Patrón táctico identificado",
+  "justificacion": "Explicación táctica basada en los tipos reales, efectividad y HP del estado actual",
+  "prediccion_rival": "Qué hará el Pokémon rival activo en este turno",
   "nivel_riesgo": "bajo, medio o alto"
 }`, contextBuilder.String(), situation)
 

@@ -21,13 +21,14 @@ func NewClient(baseURL, embedModel, chatModel string) *Client {
 		baseURL:    baseURL,
 		embedModel: embedModel,
 		chatModel:  chatModel,
-		httpClient: &http.Client{Timeout: 90 * time.Second},
+		httpClient: &http.Client{Timeout: 180 * time.Second},
 	}
 }
 
 type embedRequest struct {
-	Model  string `json:"model"`
-	Prompt string `json:"prompt"`
+	Model     string `json:"model"`
+	Prompt    string `json:"prompt"`
+	KeepAlive string `json:"keep_alive"`
 }
 
 type embedResponse struct {
@@ -36,8 +37,9 @@ type embedResponse struct {
 
 func (c *Client) GetEmbedding(text string) ([]float32, error) {
 	payload, err := json.Marshal(embedRequest{
-		Model:  c.embedModel,
-		Prompt: text,
+		Model:     c.embedModel,
+		Prompt:    text,
+		KeepAlive: "15m",
 	})
 	if err != nil {
 		return nil, err
@@ -61,11 +63,19 @@ func (c *Client) GetEmbedding(text string) ([]float32, error) {
 	return result.Embedding, nil
 }
 
+type generateOptions struct {
+	Temperature float64 `json:"temperature"`
+	NumPredict  int     `json:"num_predict"`
+	NumCtx      int     `json:"num_ctx"`
+}
+
 type generateRequest struct {
-	Model  string `json:"model"`
-	Prompt string `json:"prompt"`
-	Stream bool   `json:"stream"`
-	Format string `json:"format"`
+	Model     string          `json:"model"`
+	Prompt    string          `json:"prompt"`
+	Stream    bool            `json:"stream"`
+	Format    string          `json:"format"`
+	KeepAlive string          `json:"keep_alive"`
+	Options   generateOptions `json:"options"`
 }
 
 type generateResponse struct {
@@ -74,10 +84,16 @@ type generateResponse struct {
 
 func (c *Client) GenerateJSON(prompt string) (string, error) {
 	payload, err := json.Marshal(generateRequest{
-		Model:  c.chatModel,
-		Prompt: prompt,
-		Stream: false,
-		Format: "json",
+		Model:     c.chatModel,
+		Prompt:    prompt,
+		Stream:    false,
+		Format:    "json",
+		KeepAlive: "15m",
+		Options: generateOptions{
+			Temperature: 0.1,
+			NumPredict:  350,
+			NumCtx:      2048,
+		},
 	})
 	if err != nil {
 		return "", err

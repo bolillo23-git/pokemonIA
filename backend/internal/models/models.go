@@ -15,8 +15,11 @@ type Tactic struct {
 type BattleState struct {
 	MyPokemon       string   `json:"my_pokemon"`
 	MyHP            int      `json:"my_hp"`
+	MyBench         []string `json:"my_bench"`
+	AvailableMoves  []string `json:"available_moves"`
 	OpponentPokemon string   `json:"opponent_pokemon"`
 	OpponentHP      int      `json:"opponent_hp"`
+	RivalArchetype  string   `json:"rival_archetype"`
 	Weather         string   `json:"weather"`
 	FieldHazards    []string `json:"field_hazards"`
 	RecentTurns     []string `json:"recent_turns"`

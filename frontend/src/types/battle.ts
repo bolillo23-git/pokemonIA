@@ -1,8 +1,11 @@
 export interface BattleState {
     my_pokemon: string;
     my_hp: number;
+    my_bench: string[];
+    available_moves: string[];
     opponent_pokemon: string;
     opponent_hp: number;
+    rival_archetype: string;
     weather: string;
     field_hazards: string[];
     recent_turns: string[];

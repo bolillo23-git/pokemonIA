@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import TeamBuilder from './components/TeamBuilder.vue';
 import {
+  AI_TEAM_PRESETS,
   POKEMON_ROSTER,
   TYPE_COLORS,
   getBackSprite,
@@ -12,8 +14,8 @@ import {
 import { analyzeBattle, ingestTactics, learnBattle } from './services/api';
 import type { StrategyResponse } from './types/battle';
 
-function clonePokemon(index: number): BattlePokemon {
-  const base = POKEMON_ROSTER[index] ?? POKEMON_ROSTER[0];
+function createBattleMon(name: string): BattlePokemon {
+  const base = POKEMON_ROSTER.find((p) => p.name === name) ?? POKEMON_ROSTER[0];
   return {
     ...base,
     moves: [...base.moves],
@@ -23,9 +25,23 @@ function clonePokemon(index: number): BattlePokemon {
   };
 }
 
-// Equipos 3 vs 3 iniciales (Rotom-Wash, Skarmory, Weavile vs Garchomp, Pelipper, Scizor)
-const playerTeam = ref<BattlePokemon[]>([clonePokemon(0), clonePokemon(2), clonePokemon(8)]);
-const rivalTeam = ref<BattlePokemon[]>([clonePokemon(1), clonePokemon(6), clonePokemon(4)]);
+function buildRivalTeam(presetId: string): BattlePokemon[] {
+  const preset = AI_TEAM_PRESETS.find((p) => p.id === presetId) ?? AI_TEAM_PRESETS[1];
+  if (preset.id === 'random' || preset.pokemonNames.length === 0) {
+    const shuffled = [...POKEMON_ROSTER].sort(() => Math.random() - 0.5);
+    return shuffled.slice(0, 4).map((p) => createBattleMon(p.name));
+  }
+  return preset.pokemonNames.map((name) => createBattleMon(name));
+}
+
+const currentRivalPresetId = ref('sand');
+const playerTeam = ref<BattlePokemon[]>([
+  createBattleMon('Rotom-Wash'),
+  createBattleMon('Skarmory'),
+  createBattleMon('Weavile'),
+  createBattleMon('Skeledirge'),
+]);
+const rivalTeam = ref<BattlePokemon[]>(buildRivalTeam('sand'));
 
 const playerActiveIdx = ref(0);
 const rivalActiveIdx = ref(0);
@@ -42,23 +58,21 @@ const dialogText = ref('¿Qué debería hacer Rotom-Wash?');
 const activeTab = ref<'fight' | 'pokemon'>('fight');
 const forceSwitch = ref(false);
 
-// Animaciones visuales
 const playerAnim = ref('');
 const rivalAnim = ref('');
 const busyTurn = ref(false);
 
-// RAG IA State
 const ragLoading = ref(false);
 const autoRag = ref(false);
+const rivalUseRag = ref(true);
 const strategy = ref<StrategyResponse | null>(null);
 const bannerMsg = ref('');
 const errorMsg = ref('');
-
-// Selector rápido de equipos
 const showTeamBuilder = ref(false);
-const selectedPlayerIds = ref<number[]>([0, 2, 8]);
-const selectedRivalIds = ref<number[]>([1, 6, 4]);
 
+const currentRivalPreset = computed(
+  () => AI_TEAM_PRESETS.find((p) => p.id === currentRivalPresetId.value) ?? AI_TEAM_PRESETS[1]
+);
 const myMon = computed(() => playerTeam.value[playerActiveIdx.value]);
 const oppMon = computed(() => rivalTeam.value[rivalActiveIdx.value]);
 
@@ -86,9 +100,15 @@ function handleSpriteError(event: Event, dexId: number) {
   }
 }
 
-function applyCustomTeams() {
-  playerTeam.value = selectedPlayerIds.value.map((idx) => clonePokemon(idx));
-  rivalTeam.value = selectedRivalIds.value.map((idx) => clonePokemon(idx));
+function handleStartCustomBattle(payload: { playerNames: string[]; rivalPresetId: string }) {
+  currentRivalPresetId.value = payload.rivalPresetId;
+  playerTeam.value = payload.playerNames.map((n) => createBattleMon(n));
+  rivalTeam.value = buildRivalTeam(payload.rivalPresetId);
+  resetArenaState();
+  showTeamBuilder.value = false;
+}
+
+function resetArenaState() {
   playerActiveIdx.value = 0;
   rivalActiveIdx.value = 0;
   weather.value = 'Ninguno';
@@ -102,7 +122,12 @@ function applyCustomTeams() {
     `Turno 1: ¡${myMon.value.name} y ${oppMon.value.name} inician el combate!`,
   ];
   dialogText.value = `¿Qué debería hacer ${myMon.value.name}?`;
-  showTeamBuilder.value = false;
+}
+
+function restartMatch() {
+  playerTeam.value = playerTeam.value.map((p) => createBattleMon(p.name));
+  rivalTeam.value = buildRivalTeam(currentRivalPresetId.value);
+  resetArenaState();
 }
 
 function calculateDamage(attacker: BattlePokemon, defender: BattlePokemon, move: PokemonMove): { dmg: number; mult: number } {
@@ -133,6 +158,38 @@ function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function formatMovesForRag(attacker: BattlePokemon, defender: BattlePokemon): string[] {
+  const statusDescriptions: Record<string, string> = {
+    burn: 'Quema al rival',
+    boost: 'Aumenta el ataque',
+    heal: 'Recupera 45% de HP',
+    hazards: 'Coloca Trampa Rocas en campo rival',
+    rain: 'Activa Lluvia',
+    sand: 'Activa Tormenta de Arena',
+  };
+
+  return attacker.moves.map((m) => {
+    if (m.effect === 'burn' && (defender.burned || defender.types.includes('Fuego'))) {
+      return `${m.name} (${m.type}, Inútil: el rival ya está quemado o es inmune)`;
+    }
+    if (m.category === 'Estado') {
+      const desc = (m as any).description ?? (m.effect ? statusDescriptions[m.effect] : 'Movimiento de estado');
+      return `${m.name} (${m.type}, Estado: ${desc})`;
+    }
+    const mult = getEffectiveness(m, defender);
+    const effLabel =
+      mult === 0
+        ? 'Inmune x0'
+        : mult > 1
+        ? `Súper eficaz x${mult}`
+        : mult < 1
+        ? `Poco eficaz x${mult}`
+        : 'Daño normal x1';
+    const pivotTag = m.effect === 'pivot' ? ', permite relevo' : '';
+    return `${m.name} (${m.type}, Potencia ${m.power}, ${effLabel}${pivotTag})`;
+  });
+}
+
 async function executeMoveEffect(
   user: BattlePokemon,
   target: BattlePokemon,
@@ -144,7 +201,7 @@ async function executeMoveEffect(
   } else {
     rivalAnim.value = 'lunge-left';
   }
-  await sleep(300);
+  await sleep(280);
   playerAnim.value = '';
   rivalAnim.value = '';
 
@@ -156,7 +213,7 @@ async function executeMoveEffect(
         dialogText.value = `${user.name} usó ${move.name}, ¡pero no tuvo efecto!`;
       } else {
         target.burned = true;
-        dialogText.value = `¡${target.name} sufrió quemaduras graves! (Ataque físico reducido)`;
+        dialogText.value = `¡${target.name} sufrió quemaduras graves!`;
       }
     } else if (move.effect === 'boost') {
       user.atkStage = Math.min(3, user.atkStage + 1);
@@ -164,14 +221,14 @@ async function executeMoveEffect(
     } else if (move.effect === 'heal') {
       const healed = Math.round(user.maxHp * 0.45);
       user.currentHp = Math.min(user.maxHp, user.currentHp + healed);
-      dialogText.value = `¡${user.name} recuperó su energía!`;
+      dialogText.value = `¡${user.name} recuperó energía!`;
     } else if (move.effect === 'hazards') {
       const targetHazards = isPlayer ? rivalHazards.value : playerHazards.value;
       if (!targetHazards.includes('Trampa Rocas')) {
         targetHazards.push('Trampa Rocas');
         dialogText.value = `¡Rocas puntiagudas flotan alrededor del equipo ${isPlayer ? 'rival' : 'aliado'}!`;
       } else {
-        dialogText.value = `¡Ya hay Trampa Rocas en ese lado del campo!`;
+        dialogText.value = `¡Ya hay Trampa Rocas en ese lado!`;
       }
     } else if (move.effect === 'rain') {
       weather.value = 'Lluvia (Rain)';
@@ -181,15 +238,15 @@ async function executeMoveEffect(
       dialogText.value = `¡Se desató una Tormenta de Arena!`;
     }
     turnHistory.value.push(`${logPrefix} (${dialogText.value})`);
-    await sleep(900);
+    await sleep(850);
     return false;
   }
 
   const { dmg, mult } = calculateDamage(user, target, move);
   if (mult === 0) {
     dialogText.value = `${user.name} usó ${move.name}... ¡No afecta a ${target.name}!`;
-    turnHistory.value.push(`${logPrefix} (Inmune / sin efecto)`);
-    await sleep(900);
+    turnHistory.value.push(`${logPrefix} (Inmune)`);
+    await sleep(850);
     return false;
   }
 
@@ -206,33 +263,40 @@ async function executeMoveEffect(
 
   dialogText.value = `¡${user.name} usó ${move.name}!${effText}`;
   turnHistory.value.push(`${logPrefix}.${effText}`);
-  await sleep(650);
+  await sleep(600);
   playerAnim.value = '';
   rivalAnim.value = '';
 
   if (target.currentHp <= 0) {
     dialogText.value = `¡${target.name} se debilitó!`;
     turnHistory.value.push(`¡${target.name} quedó fuera de combate!`);
-    await sleep(800);
+    await sleep(750);
     return true;
   }
 
-  if (move.effect === 'pivot' && isPlayer && playerTeam.value.some((p, i) => i !== playerActiveIdx.value && p.currentHp > 0)) {
-    dialogText.value = `¡${user.name} regresa para dar relevo! Elige un Pokémon.`;
-    forceSwitch.value = true;
-    activeTab.value = 'pokemon';
+  if (move.effect === 'pivot') {
+    if (isPlayer && playerTeam.value.some((p, i) => i !== playerActiveIdx.value && p.currentHp > 0)) {
+      dialogText.value = `¡${user.name} regresa para dar relevo! Elige un Pokémon.`;
+      forceSwitch.value = true;
+      activeTab.value = 'pokemon';
+    } else if (!isPlayer && getBestRivalBenchIndex() !== -1) {
+      await sleep(500);
+      bringNextRivalPokemon();
+    }
   }
-
   return false;
 }
 
 function chooseRivalMove(): PokemonMove {
-  // IA rival básica: prioriza moves súper eficaces o setup
   let bestMove = oppMon.value.moves[0];
   let bestScore = -1;
   for (const m of oppMon.value.moves) {
     const mult = getEffectiveness(m, myMon.value);
-    const score = m.power * mult + (m.category === 'Estado' && oppMon.value.currentHp > oppMon.value.maxHp * 0.6 ? 65 : 0);
+    let score = m.power * mult;
+    if (m.effect === 'rain' && weather.value !== 'Lluvia (Rain)') score += 95;
+    if (m.effect === 'sand' && !weather.value.includes('Arena')) score += 90;
+    if (m.effect === 'hazards' && !playerHazards.value.includes('Trampa Rocas')) score += 85;
+    if (m.effect === 'boost' && oppMon.value.currentHp > oppMon.value.maxHp * 0.65) score += 75;
     if (score > bestScore) {
       bestScore = score;
       bestMove = m;
@@ -241,18 +305,120 @@ function chooseRivalMove(): PokemonMove {
   return bestMove;
 }
 
-function bringNextRivalPokemon() {
-  const nextIdx = rivalTeam.value.findIndex((p) => p.currentHp > 0);
+function getBestRivalBenchIndex(): number {
+  let bestIdx = -1;
+  let bestScore = -1;
+
+  rivalTeam.value.forEach((candidate, idx) => {
+    if (idx === rivalActiveIdx.value || candidate.currentHp <= 0) return;
+
+    const offensiveMult = Math.max(...candidate.moves.map((m) => getEffectiveness(m, myMon.value)));
+    const incomingMult = Math.max(...myMon.value.moves.map((m) => getEffectiveness(m, candidate)));
+    const score = offensiveMult * 2 - incomingMult;
+
+    if (score > bestScore) {
+      bestScore = score;
+      bestIdx = idx;
+    }
+  });
+
+  return bestIdx;
+}
+
+function shouldRivalVoluntarySwitch(): number {
+  const bestBenchIdx = getBestRivalBenchIndex();
+  if (bestBenchIdx === -1) return -1;
+
+  const myBestThreat = Math.max(...myMon.value.moves.map((m) => getEffectiveness(m, oppMon.value)));
+  const oppBestAnswer = Math.max(...oppMon.value.moves.map((m) => getEffectiveness(m, myMon.value)));
+
+  const candidate = rivalTeam.value[bestBenchIdx];
+  const candidateThreat = Math.max(...candidate.moves.map((m) => getEffectiveness(m, myMon.value)));
+  const candidateIncoming = Math.max(...myMon.value.moves.map((m) => getEffectiveness(m, candidate)));
+
+  const inBadMatchup = (myBestThreat >= 2 && oppBestAnswer <= 1) || oppBestAnswer === 0;
+  const benchIsMuchBetter = candidateThreat >= 2 && candidateIncoming <= 1;
+
+  if (inBadMatchup && benchIsMuchBetter && Math.random() < 0.65) {
+    return bestBenchIdx;
+  }
+  return -1;
+}
+
+async function getRivalRagDecision(): Promise<{ switchIdx: number; move: PokemonMove }> {
+  const fallbackSwitch = shouldRivalVoluntarySwitch();
+  const fallbackMove = chooseRivalMove();
+
+  if (!rivalUseRag.value) {
+    return { switchIdx: fallbackSwitch, move: fallbackMove };
+  }
+
+  try {
+    dialogText.value = `${oppMon.value.name} rival está analizando la jugada con Qdrant + IA...`;
+
+    const invertedHazards = [
+      ...rivalHazards.value.map((h) => `${h} (en mi campo)`),
+      ...playerHazards.value.map((h) => `${h} (en campo rival)`),
+    ];
+
+    const rivalBenchList = rivalTeam.value
+      .filter((p, idx) => idx !== rivalActiveIdx.value && p.currentHp > 0)
+      .map((p) => `${p.name} (${p.types.join('/')}, ${Math.round((p.currentHp / p.maxHp) * 100)}% HP)`);
+
+    const aiResponse = await analyzeBattle({
+      my_pokemon: `${oppMon.value.name} (${oppMon.value.types.join('/')}${oppMon.value.burned ? ', Quemado' : ''})`,
+      my_hp: oppHpPct.value,
+      my_bench: rivalBenchList,
+      available_moves: formatMovesForRag(oppMon.value, myMon.value),
+      opponent_pokemon: `${myMon.value.name} (${myMon.value.types.join('/')}${myMon.value.burned ? ', Quemado' : ''})`,
+      opponent_hp: myHpPct.value,
+      rival_archetype: 'Equipo Competitivo del Jugador',
+      weather: weather.value,
+      field_hazards: invertedHazards.length ? invertedHazards : ['Ninguno'],
+      recent_turns: turnHistory.value.slice(-5),
+    });
+
+    const rawChoice = aiResponse.movimiento_o_cambio.trim().toLowerCase();
+
+    // 1. Verificar si la IA decidió cambiar a un Pokémon de su banca
+    const benchIdx = rivalTeam.value.findIndex(
+      (p, idx) =>
+        idx !== rivalActiveIdx.value &&
+        p.currentHp > 0 &&
+        (rawChoice === p.name.toLowerCase() || rawChoice.includes(p.name.toLowerCase()))
+    );
+    if (benchIdx !== -1) {
+      return { switchIdx: benchIdx, move: fallbackMove };
+    }
+
+    // 2. Verificar si la IA eligió uno de los 4 movimientos disponibles
+    const chosenMove = oppMon.value.moves.find(
+      (m) => rawChoice === m.name.toLowerCase() || rawChoice.includes(m.name.toLowerCase())
+    );
+    if (chosenMove) {
+      return { switchIdx: -1, move: chosenMove };
+    }
+
+    // Fallback si el LLM devolvió texto no mapeable
+    return { switchIdx: fallbackSwitch, move: fallbackMove };
+  } catch {
+    return { switchIdx: fallbackSwitch, move: fallbackMove };
+  }
+}
+
+function bringNextRivalPokemon(forcedIdx?: number) {
+  const nextIdx = forcedIdx !== undefined ? forcedIdx : getBestRivalBenchIndex();
   if (nextIdx !== -1) {
+    const prevName = oppMon.value.name;
     rivalActiveIdx.value = nextIdx;
     let hazardDmgText = '';
     if (rivalHazards.value.includes('Trampa Rocas')) {
       const rockDmg = Math.round(oppMon.value.maxHp * 0.125);
       oppMon.value.currentHp = Math.max(1, oppMon.value.currentHp - rockDmg);
-      hazardDmgText = ' (recibió daño por Trampa Rocas)';
+      hazardDmgText = ' (dañado por Trampa Rocas)';
     }
-    dialogText.value = `¡El rival envió a ${oppMon.value.name}${hazardDmgText}!`;
-    turnHistory.value.push(`Rival sacó a ${oppMon.value.name}${hazardDmgText}.`);
+    dialogText.value = `¡El rival retiró a ${prevName} y envió a ${oppMon.value.name}${hazardDmgText}!`;
+    turnHistory.value.push(`Rival cambió a ${oppMon.value.name}${hazardDmgText}.`);
   }
 }
 
@@ -260,7 +426,29 @@ async function handlePlayerMove(move: PokemonMove) {
   if (busyTurn.value || battleWinner.value) return;
   busyTurn.value = true;
 
-  const rivalMove = chooseRivalMove();
+  // 1. La IA rival consulta RAG (o heurística) para decidir si cambia o qué ataque usar
+  const rivalDecision = await getRivalRagDecision();
+
+  if (rivalDecision.switchIdx !== -1) {
+    bringNextRivalPokemon(rivalDecision.switchIdx);
+    await sleep(850);
+
+    const oppFainted = await executeMoveEffect(myMon.value, oppMon.value, move, true);
+    if (oppFainted) {
+      bringNextRivalPokemon();
+    }
+
+    turnNumber.value++;
+    if (!forceSwitch.value && !battleWinner.value) {
+      dialogText.value = `¿Qué debería hacer ${myMon.value.name}?`;
+    }
+    busyTurn.value = false;
+    if (autoRag.value && !battleWinner.value) await askRagCoach();
+    return;
+  }
+
+  // 2. Si no cambia, ambos atacan según su velocidad
+  const rivalMove = rivalDecision.move;
   const playerFirst = myMon.value.spe >= oppMon.value.spe;
 
   if (playerFirst) {
@@ -321,16 +509,20 @@ async function handleSwitchPokemon(index: number) {
 
   dialogText.value = `¡Retiraste a ${oldName} y entró ${myMon.value.name}${hazardNote}!`;
   turnHistory.value.push(`Turno ${turnNumber.value}: Cambié de ${oldName} a ${myMon.value.name}${hazardNote}.`);
-  await sleep(800);
+  await sleep(750);
 
-  // Si fue cambio voluntario (no por debilitamiento ni VoltSwitch), el rival ataca en ese turno
   if (!wasForced) {
-    const rivalMove = chooseRivalMove();
-    const myFainted = await executeMoveEffect(oppMon.value, myMon.value, rivalMove, false);
-    if (myFainted && !battleWinner.value) {
-      forceSwitch.value = true;
-      activeTab.value = 'pokemon';
-      dialogText.value = `¡${myMon.value.name} cayó al entrar! Elige otro Pokémon.`;
+    const rivalDecision = await getRivalRagDecision();
+    if (rivalDecision.switchIdx !== -1) {
+      bringNextRivalPokemon(rivalDecision.switchIdx);
+      await sleep(750);
+    } else {
+      const myFainted = await executeMoveEffect(oppMon.value, myMon.value, rivalDecision.move, false);
+      if (myFainted && !battleWinner.value) {
+        forceSwitch.value = true;
+        activeTab.value = 'pokemon';
+        dialogText.value = `¡${myMon.value.name} cayó al entrar! Elige otro Pokémon.`;
+      }
     }
   }
 
@@ -354,11 +546,18 @@ async function askRagCoach() {
       ...rivalHazards.value.map((h) => `${h} (en campo rival)`),
     ];
 
+    const benchList = playerTeam.value
+      .filter((p, idx) => idx !== playerActiveIdx.value && p.currentHp > 0)
+      .map((p) => `${p.name} (${p.types.join('/')}, ${Math.round((p.currentHp / p.maxHp) * 100)}% HP)`);
+
     strategy.value = await analyzeBattle({
       my_pokemon: `${myMon.value.name} (${myMon.value.types.join('/')}${myMon.value.burned ? ', Quemado' : ''})`,
       my_hp: myHpPct.value,
+      my_bench: benchList,
+      available_moves: formatMovesForRag(myMon.value, oppMon.value),
       opponent_pokemon: `${oppMon.value.name} (${oppMon.value.types.join('/')}${oppMon.value.burned ? ', Quemado' : ''})`,
       opponent_hp: oppHpPct.value,
+      rival_archetype: currentRivalPreset.value.archetype,
       weather: weather.value,
       field_hazards: activeHazards.length ? activeHazards : ['Ninguno'],
       recent_turns: turnHistory.value.slice(-5),
@@ -375,14 +574,14 @@ async function handleSaveBattleToRag() {
   errorMsg.value = '';
   try {
     const res = await learnBattle({
-      title: `Combate ${playerTeam.value.map((p) => p.name).join('/')} vs ${rivalTeam.value.map((p) => p.name).join('/')}`,
-      archetype: strategy.value?.patron_detectado || 'Combate Arena 3v3',
+      title: `Combate contra ${currentRivalPreset.value.name}`,
+      archetype: currentRivalPreset.value.archetype,
       winner: battleWinner.value === 'player' ? 'Victoria del Jugador' : 'Victoria del Rival',
       key_pokemon: [...playerTeam.value.map((p) => p.name), ...rivalTeam.value.map((p) => p.name)],
       turn_summary: turnHistory.value,
       lesson:
         strategy.value?.justificacion ||
-        `Enfrentamiento de ${turnNumber.value} turnos resuelto con gestión de tipos y cambios.`,
+        `Combate contra ${currentRivalPreset.value.name} resuelto en ${turnNumber.value} turnos.`,
     });
     bannerMsg.value = `¡Combate vectorizado y guardado en Qdrant! (ID: ${res.vector_id})`;
   } catch (err: any) {
@@ -410,11 +609,17 @@ async function handleReingest() {
     <header class="topbar">
       <div>
         <h1>PokéRAG Battle Arena</h1>
-        <p class="subtitle">Simulador Gráfico 3v3 + Estratega IA en tiempo real (Ollama + Qdrant + Go)</p>
+        <p class="subtitle">
+          Rival actual: <strong>{{ currentRivalPreset.name }}</strong> ({{ currentRivalPreset.difficulty }})
+        </p>
       </div>
       <div class="topbar-btns">
-        <button class="btn secondary" @click="showTeamBuilder = !showTeamBuilder">
-          {{ showTeamBuilder ? 'Cerrar Equipos' : 'Elegir Pokémon (3v3)' }}
+        <label class="rival-rag-toggle">
+          <input v-model="rivalUseRag" type="checkbox" />
+          Rival IA usa Qdrant RAG
+        </label>
+        <button class="btn primary" @click="showTeamBuilder = true">
+          Armar Equipo y Elegir Rival IA
         </button>
         <button class="btn secondary" :disabled="ragLoading" @click="handleReingest">
           Re-indexar Qdrant
@@ -425,49 +630,27 @@ async function handleReingest() {
     <div v-if="bannerMsg" class="alert success">{{ bannerMsg }}</div>
     <div v-if="errorMsg" class="alert error">{{ errorMsg }}</div>
 
-    <!-- Selector de Equipos -->
-    <section v-if="showTeamBuilder" class="card team-builder">
-      <h3>Configurar Equipos del Combate</h3>
-      <div class="grid-2">
-        <div>
-          <h4>Tu Equipo (3 Pokémon)</h4>
-          <div class="grid-3">
-            <select v-for="slot in [0, 1, 2]" :key="'p' + slot" v-model="selectedPlayerIds[slot]">
-              <option v-for="(p, idx) in POKEMON_ROSTER" :key="p.dexId" :value="idx">
-                {{ p.name }} ({{ p.types.join('/') }})
-              </option>
-            </select>
-          </div>
-        </div>
-        <div>
-          <h4>Equipo Rival (3 Pokémon)</h4>
-          <div class="grid-3">
-            <select v-for="slot in [0, 1, 2]" :key="'r' + slot" v-model="selectedRivalIds[slot]">
-              <option v-for="(p, idx) in POKEMON_ROSTER" :key="p.dexId" :value="idx">
-                {{ p.name }} ({{ p.types.join('/') }})
-              </option>
-            </select>
-          </div>
-        </div>
-      </div>
-      <button class="btn primary" style="margin-top: 0.75rem" @click="applyCustomTeams">
-        Iniciar Nuevo Combate con estos Equipos
-      </button>
-    </section>
+    <TeamBuilder
+      v-if="showTeamBuilder"
+      :initial-player-team="playerTeam.map((p) => p.name)"
+      :initial-rival-preset-id="currentRivalPresetId"
+      @start-battle="handleStartCustomBattle"
+      @close="showTeamBuilder = false"
+    />
 
     <main class="arena-layout">
-      <!-- IZQUIERDA: PANTALLA GRÁFICA DE COMBATE POKÉMON -->
+      <!-- IZQUIERDA: PANTALLA GRÁFICA DE COMBATE -->
       <section class="battle-console">
         <div :class="['battle-stage', weather === 'Lluvia (Rain)' ? 'rain-bg' : weather.includes('Arena') ? 'sand-bg' : '']">
-          <!-- Indicador de Clima y Turno -->
           <div class="stage-badges">
+            <span v-if="rivalUseRag" class="pill rag-badge">Rival: Qdrant RAG</span>
             <span class="pill">Turno {{ turnNumber }}</span>
             <span v-if="weather !== 'Ninguno'" class="pill weather">{{ weather }}</span>
             <span v-if="rivalHazards.length" class="pill hazard">Rocas Rival</span>
             <span v-if="playerHazards.length" class="pill hazard">Rocas Mías</span>
           </div>
 
-          <!-- HUD RIVAL (Arriba Izquierda) -->
+          <!-- HUD RIVAL -->
           <div class="hud-box rival-hud">
             <div class="hud-header">
               <strong>{{ oppMon.name }}</strong>
@@ -502,7 +685,7 @@ async function handleReingest() {
             </div>
           </div>
 
-          <!-- SPRITE RIVAL (Arriba Derecha) -->
+          <!-- SPRITE RIVAL -->
           <div class="sprite-zone rival-zone">
             <div class="platform" />
             <img
@@ -512,7 +695,7 @@ async function handleReingest() {
             />
           </div>
 
-          <!-- SPRITE JUGADOR (Abajo Izquierda) -->
+          <!-- SPRITE JUGADOR -->
           <div class="sprite-zone player-zone">
             <div class="platform" />
             <img
@@ -523,7 +706,7 @@ async function handleReingest() {
             />
           </div>
 
-          <!-- HUD JUGADOR (Abajo Derecha) -->
+          <!-- HUD JUGADOR -->
           <div class="hud-box player-hud">
             <div class="hud-header">
               <strong>{{ myMon.name }}</strong>
@@ -559,19 +742,18 @@ async function handleReingest() {
           </div>
         </div>
 
-        <!-- CAJA DE DIÁLOGO CLÁSICA -->
         <div class="dialog-box">
           <p>{{ dialogText }}</p>
         </div>
 
-        <!-- PANEL DE ACCIONES (LUCHAR / POKÉMON / FIN DE COMBATE) -->
         <div v-if="battleWinner" class="victory-panel">
           <h3>{{ battleWinner === 'player' ? '¡Has ganado el combate!' : 'Tu equipo ha sido derrotado' }}</h3>
           <div class="victory-actions">
             <button class="btn primary" :disabled="ragLoading" @click="handleSaveBattleToRag">
               Guardar esta Batalla en Qdrant (Aprender Patrón)
             </button>
-            <button class="btn secondary" @click="applyCustomTeams">Revancha</button>
+            <button class="btn secondary" @click="restartMatch">Revancha</button>
+            <button class="btn secondary" @click="showTeamBuilder = true">Cambiar Equipos</button>
           </div>
         </div>
 
@@ -588,11 +770,10 @@ async function handleReingest() {
               :class="['tab-btn', activeTab === 'pokemon' ? 'active' : '']"
               @click="activeTab = 'pokemon'"
             >
-              POKÉMON ({{ playerTeam.filter((p) => p.currentHp > 0).length }}/3)
+              POKÉMON ({{ playerTeam.filter((p) => p.currentHp > 0).length }}/{{ playerTeam.length }})
             </button>
           </div>
 
-          <!-- MENÚ DE 4 MOVIMIENTOS -->
           <div v-if="activeTab === 'fight'" class="moves-grid">
             <button
               v-for="move in myMon.moves"
@@ -625,7 +806,6 @@ async function handleReingest() {
             </button>
           </div>
 
-          <!-- MENÚ DE CAMBIO DE POKÉMON -->
           <div v-else class="party-grid">
             <button
               v-for="(poke, idx) in playerTeam"
@@ -645,7 +825,7 @@ async function handleReingest() {
         </div>
       </section>
 
-      <!-- DERECHA: ASISTENTE TÁCTICO RAG EN TIEMPO REAL -->
+      <!-- DERECHA: ASISTENTE TÁCTICO RAG -->
       <aside class="card rag-sidebar">
         <div class="rag-header">
           <h2>Estratega IA (RAG)</h2>
@@ -692,7 +872,7 @@ async function handleReingest() {
         </div>
 
         <div v-else class="rag-placeholder">
-          Haz clic en <strong>Analizar Situación Actual con IA</strong> en cualquier turno del combate para que <code>nomic-embed-text</code> busque estrategias similares en Qdrant y <code>llama3.2:3b</code> te diga qué movimiento o cambio hacer.
+          El asistente analizará tu Pokémon activo, <strong>los Pokémon que tienes en banca</strong> y el estilo del equipo rival usando los vectores de Qdrant.
         </div>
 
         <div class="mini-log">
@@ -737,12 +917,27 @@ body {
 }
 .subtitle {
   margin: 0.2rem 0 0;
-  font-size: 0.82rem;
+  font-size: 0.84rem;
   color: #94a3b8;
 }
 .topbar-btns {
   display: flex;
-  gap: 0.6rem;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.rival-rag-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  background: #1e293b;
+  border: 1px solid #334155;
+  padding: 0.45rem 0.75rem;
+  border-radius: 7px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #93c5fd;
+  cursor: pointer;
 }
 .arena-layout {
   display: grid;
@@ -754,8 +949,6 @@ body {
     grid-template-columns: 1fr;
   }
 }
-
-/* PANTALLA DE COMBATE GRÁFICA */
 .battle-console {
   background: #1e293b;
   border: 2px solid #334155;
@@ -784,6 +977,8 @@ body {
   display: flex;
   gap: 6px;
   z-index: 5;
+  flex-wrap: wrap;
+  justify-content: flex-end;
 }
 .pill {
   background: rgba(15, 23, 42, 0.8);
@@ -793,14 +988,16 @@ body {
   font-size: 0.75rem;
   font-weight: 600;
 }
+.pill.rag-badge {
+  background: #4f46e5;
+  border: 1px solid #818cf8;
+}
 .pill.weather {
   background: #0284c7;
 }
 .pill.hazard {
   background: #b45309;
 }
-
-/* HUDS DE VIDA */
 .hud-box {
   position: absolute;
   width: 245px;
@@ -883,8 +1080,6 @@ body {
   background: #475569;
   opacity: 0.5;
 }
-
-/* SPRITES Y PLATAFORMAS */
 .sprite-zone {
   position: absolute;
   display: flex;
@@ -946,8 +1141,6 @@ body {
   25% { transform: translateX(-10px); }
   75% { transform: translateX(10px); }
 }
-
-/* DIÁLOGO Y CONTROLES */
 .dialog-box {
   background: #0f172a;
   border-top: 3px solid #475569;
@@ -1071,9 +1264,8 @@ body {
   justify-content: center;
   gap: 0.75rem;
   margin-top: 0.75rem;
+  flex-wrap: wrap;
 }
-
-/* PANEL DERECHO RAG */
 .card {
   background: #1e293b;
   border: 1px solid #334155;
@@ -1190,8 +1382,6 @@ body {
   font-size: 0.78rem;
   color: #cbd5e1;
 }
-
-/* BOTONES Y UTILIDADES */
 .btn {
   border: none;
   border-radius: 7px;
@@ -1215,26 +1405,6 @@ body {
 .btn.full {
   width: 100%;
   padding: 0.75rem;
-}
-.team-builder {
-  margin-bottom: 1rem;
-}
-.grid-2 {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 1rem;
-}
-.grid-3 {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 0.5rem;
-}
-select {
-  background: #0f172a;
-  color: #f8fafc;
-  border: 1px solid #475569;
-  padding: 0.45rem;
-  border-radius: 6px;
 }
 .alert {
   padding: 0.65rem 1rem;
